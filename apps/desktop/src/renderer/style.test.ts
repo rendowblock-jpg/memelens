@@ -249,3 +249,8 @@ describe("the Backtest screen", () => {
     expect(Number(margin)).toBeGreaterThanOrEqual(4);
   });
 });
+
+it("fits the result heading focus target to the heading rather than the entire row", () => {
+  const rule = [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(",").map(x=>x.trim()).includes(".bt-result h2"));
+  expect(rule.some(m=>/justify-self\s*:\s*start\b/.test(m[2]!))).toBe(true);
+});

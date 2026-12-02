@@ -8,7 +8,8 @@ import { BacktestScreen } from "./BacktestScreen";
 import { EmptyDatabaseScreen } from "./EmptyDatabaseScreen";
 import { Rail, SmartTable, WalletPanel, type Screen, type TokenMetaMap } from "./screens";
 import { Skeleton } from "./skeleton";
-import { DataNotice, FeedTable, TokenPanel } from "./views";
+import { DataNotice, TokenPanel } from "./views";
+import { Discovery } from "./discovery";
 
 // The stateful shell: which screen is open, which token or wallet is selected, and what is loading. The decisions
 // (what to ask for, how a reply becomes a value) live in controller.ts and model.ts, which are tested; this file
@@ -150,7 +151,7 @@ export function App({ api }: { api: Api }): ReactElement {
                 ← {route.back === "smart" ? "Smart money" : "Token feed"}
               </button>
             ) : null}
-            <h1 ref={headingRef} tabIndex={-1}>{title}</h1>
+            <div className="page-heading"><span className="workspace-kicker">Research workspace</span><h1 ref={headingRef} tabIndex={-1}>{title}</h1></div>
           </div>
           {chains.length > 1 ? (
             <label className="chain-pick">
@@ -179,7 +180,7 @@ export function App({ api }: { api: Api }): ReactElement {
               <div className="split">
                 <div className="pane list">
                   <Status value={feed} what="the token feed" lines={9}>
-                    {(data) => <FeedTable feed={data} quote={quote} selected={selected} onSelect={openToken} />}
+                    {(data) => <Discovery feed={data} quote={quote} selected={selected} onSelect={openToken} />}
                   </Status>
                 </div>
                 <aside className="pane detail">
@@ -210,7 +211,7 @@ export function App({ api }: { api: Api }): ReactElement {
                   </div>
                   {smart.state === "ok" ? (
                     <p className="muted">
-                      <time>{formatTime(smart.data.from)}</time> → <time>{formatTime(smart.data.to)}</time> · wallets ranked by realised profit; hit rate is shown with what its sample size supports
+                      <time>{formatTime(smart.data.from)}</time> → <time>{formatTime(smart.data.to)}</time> · recorded trade window (UTC)
                     </p>
                   ) : null}
                 </div>

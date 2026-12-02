@@ -3,6 +3,7 @@ import type { ApiResponses } from "@memelens/service";
 import { countOf, formatAge, formatPercent, formatPrice, formatSignalValue, formatTime, formatUnits, shortAddress } from "./format";
 import type { Quote } from "./quote";
 import { RiskBar, RiskGauge } from "./lens";
+import { TradePriceChart } from "./trade-chart";
 
 // Presentational components: data in, markup out, no state and no calls. They throw FormatError on a malformed
 // number (the app's error boundary shows it) rather than printing something wrong.
@@ -58,7 +59,7 @@ export function RiskBadge({ risk }: { risk: RiskData }): ReactElement {
     <span className="risk-cell">
       <span className={`badge risk-${risk.level}`}>{known ? `${risk.level} ${Math.round(risk.score)}` : "unknown"}</span>
       {risk.hardFlags.length > 0 ? <span className="flag">⚑ {risk.hardFlags.join(", ")}</span> : null}
-      <span className="muted"> {formatPercent(risk.coverage, 0)} of signals known</span>
+      <span className="muted"> {formatPercent(risk.coverage, 0)} weight covered</span>
     </span>
   );
 }
@@ -68,15 +69,18 @@ export function FeedTable({
   quote,
   selected,
   onSelect,
+  showCaption = true,
 }: {
   feed: FeedData;
   quote: Quote;
   selected: string | null;
   onSelect: (token: string) => void;
+  showCaption?: boolean;
 }): ReactElement {
   if (feed.rows.length === 0) return <p className="muted">No tokens at or before this time.</p>;
   return (
     <table className="feed" aria-label="Token feed">
+      {showCaption ? <caption className="feed-caption"><span className="feed-count">{countOf(feed.rows.length, "token")} shown</span><span className="muted">Newest first · Provisional risk scores</span></caption> : null}
       <thead>
         <tr>
           <th scope="col">Token</th>
@@ -140,7 +144,14 @@ export function TokenPanel({ detail, quote, onOpenWallet }: { detail: TokenData;
         <span className="muted"> (from the last trade only: indicative, not a market price)</span>
       </p>
 
-      <h3>Risk</h3>
+      <div className="investigation-nav" role="group" aria-label="Investigation sections">
+        {([["price", "Price"], ["risk", "Risk"], ["holders", "Holders"], ["trades", "Trades"]] as const).map(([section, label]) =>
+          <button key={section} type="button" onClick={() => { const target = document.getElementById("investigation-" + section); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "start" }); }}>{label}</button>
+        )}
+      </div>
+      <div id="investigation-price" className="investigation-anchor" tabIndex={-1}><TradePriceChart key={info.token} trades={detail.recentTrades} tokenDecimals={info.decimals} quote={quote} /></div>
+      <h3 id="investigation-risk" tabIndex={-1}>Risk</h3>
+      <p className="risk-disclosure">Heuristic risk assessment · Calibration pending. Not a probability of loss or a prediction.</p>
       <div className="risk-lens">
         <RiskGauge risk={report} />
         <div className="risk-summary">
@@ -148,11 +159,12 @@ export function TokenPanel({ detail, quote, onOpenWallet }: { detail: TokenData;
             <RiskBadge risk={report} />
           </p>
           {report.level === "unknown" ? (
-            <p className="muted">Not enough of the signals are known to give a level. The score below covers only what is known.</p>
+            <p className="muted">Insufficient weighted coverage for a risk level. Missing signals are not evidence of safety.</p>
           ) : null}
         </div>
       </div>
       <RiskBar signals={report.signals} />
+      <p className="risk-evidence muted">{report.signals.filter((signal) => signal.known).length} of {report.signals.length} signals measured · {formatPercent(report.coverage, 0)} of total signal weight covered.</p>
       <table className="signals" aria-label="Risk signals">
         <thead>
           <tr>
@@ -172,7 +184,7 @@ export function TokenPanel({ detail, quote, onOpenWallet }: { detail: TokenData;
         </tbody>
       </table>
 
-      <h3>Holders</h3>
+      <h3 id="investigation-holders" tabIndex={-1}>Holders</h3>
       {concentration === null ? (
         <p className="muted">No holder snapshot at or before this time.</p>
       ) : (
@@ -204,7 +216,7 @@ export function TokenPanel({ detail, quote, onOpenWallet }: { detail: TokenData;
         </>
       )}
 
-      <h3>Recent trades</h3>
+      <h3 id="investigation-trades" tabIndex={-1}>Recent trades</h3>
       {detail.recentTrades.length === 0 ? (
         <p className="muted">No trades at or before this time.</p>
       ) : (

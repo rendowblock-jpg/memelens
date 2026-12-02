@@ -1,6 +1,6 @@
 import type { ReactElement, Ref } from "react";
 import type { EngineStatusInfo } from "@memelens/service";
-import type { BacktestReport, ExitReason } from "@memelens/sidecar";
+import type { BacktestReport, BacktestSpec, ExitReason } from "@memelens/sidecar";
 import type { BacktestForm, FormErrors, FormField, RunState } from "./backtest";
 import { countOf, formatSignedPercent, formatTime, formatUnits, shortAddress } from "./format";
 import type { SmartSpan } from "./model";
@@ -77,6 +77,7 @@ export interface FormViewProps {
   onSpan(span: SmartSpan): void;
   onRun(): void;
   onCancel(): void;
+  settingsChanged?: boolean;
 }
 
 interface FieldDef {
@@ -95,12 +96,12 @@ const FIELDS: readonly FieldDef[] = [
   { field: "slippagePct", label: () => "Slippage (%)", hint: "Price moving against us on every fill." },
 ];
 
-export function BacktestFormView({ form, errors, quote, blockedReason, run, onChange, onSpan, onRun, onCancel }: FormViewProps): ReactElement {
+export function BacktestFormView({ form, errors, quote, blockedReason, run, onChange, onSpan, onRun, onCancel, settingsChanged = false }: FormViewProps): ReactElement {
   const running = run.phase === "running";
   const cancelling = run.phase === "running" && run.cancelling;
 
-  const describe = (field: FormField): { "aria-invalid"?: true; "aria-describedby"?: string } =>
-    errors[field] === undefined ? {} : { "aria-invalid": true, "aria-describedby": `bt-${field}-error` };
+  const describe = (field: FormField): { "aria-invalid"?: true; "aria-describedby": string } =>
+    errors[field] === undefined ? { "aria-describedby": `bt-${field}-hint` } : { "aria-invalid": true, "aria-describedby": `bt-${field}-hint bt-${field}-error` };
   const error = (field: FormField): ReactElement | null =>
     errors[field] === undefined ? null : <p className="field-error" id={`bt-${field}-error`} role="alert">{errors[field]}</p>;
 
@@ -113,13 +114,14 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
         if (!running && blockedReason === null) onRun();
       }}
     >
-      <fieldset disabled={running}>
-        <legend>Follow chosen wallets</legend>
-        <div className="field wide">
+      <div className="bt-form-layout">
+      <fieldset className="bt-selection" disabled={running}>
+        <legend>Wallets &amp; replay period</legend>
+        <div className="field">
           <label htmlFor="bt-wallets">Wallets to follow</label>
           <textarea
             id="bt-wallets"
-            rows={4}
+            rows={3}
             spellCheck={false}
             autoComplete="off"
             value={form.wallets}
@@ -127,20 +129,23 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
             onChange={(e) => onChange("wallets", e.target.value)}
             {...describe("wallets")}
           />
-          <p className="hint">One address per line, or separated by commas. Up to 100.</p>
+          <p className="hint" id="bt-wallets-hint">One address per line, or separated by commas. Up to 100.</p>
           {error("wallets")}
         </div>
-        <div className="field wide">
+        <div className="field">
           <span className="label" id="bt-span-label">Period</span>
-          <div className="segmented" role="group" aria-labelledby="bt-span-label">
+          <div className="segmented bt-period" role="group" aria-labelledby="bt-span-label" aria-describedby="bt-span-hint">
             {BACKTEST_SPANS.map((s) => (
               <button key={s.span} type="button" aria-pressed={s.span === form.span} onClick={() => onSpan(s.span)} disabled={running}>
                 {s.label}
               </button>
             ))}
           </div>
-          <p className="hint">Ends at the newest recorded trade, not at today's date.</p>
+          <p className="hint" id="bt-span-hint">Ends at the newest recorded trade, not at today's date.</p>
         </div>
+      </fieldset>
+      <fieldset className="bt-parameters" disabled={running}>
+        <legend>Execution &amp; risk controls</legend>
         {FIELDS.map((f) => (
           <div className="field" key={f.field}>
             <label htmlFor={`bt-${f.field}`}>{f.label(quote)}</label>
@@ -154,11 +159,12 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
               onChange={(e) => onChange(f.field, e.target.value)}
               {...describe(f.field)}
             />
-            <p className="hint">{f.hint}</p>
+            <p className="hint" id={`bt-${f.field}-hint`}>{f.hint}</p>
             {error(f.field)}
           </div>
         ))}
       </fieldset>
+      </div>
       <div className="bt-actions">
         {running ? (
           <button type="button" onClick={onCancel} disabled={cancelling}>
@@ -171,13 +177,14 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
         )}
         {blockedReason === null ? null : <p className="muted">{blockedReason}</p>}
       </div>
+      {settingsChanged ? <p className="bt-draft-note" role="status">Settings changed. The result below is from the previous run. Run again to update it.</p> : null}
     </form>
   );
 }
 
 // ----------------------------------------------------------------------------------------------------- the result
 
-export function BacktestResult({ report, quote, headingRef }: { report: BacktestReport; quote: Quote; headingRef?: Ref<HTMLHeadingElement> }): ReactElement {
+export function BacktestResult({ report, quote, headingRef, submitted, submittedChain, settingsChanged = false }: { report: BacktestReport; quote: Quote; headingRef?: Ref<HTMLHeadingElement>; submitted?: BacktestSpec; submittedChain?: string; settingsChanged?: boolean }): ReactElement {
   const s = report.summary;
   const amount = (raw: string): string => `${formatUnits(raw, quote.decimals)} ${quote.symbol}`;
   const exits = (Object.keys(EXIT_LABELS) as ExitReason[]).map((reason) => `${EXIT_LABELS[reason]} ${s.exits[reason]}`).join(" · ");
@@ -213,6 +220,24 @@ export function BacktestResult({ report, quote, headingRef }: { report: Backtest
         <div className="total"><dt>Return on cost</dt><dd>{formatSignedPercent(s.roiBps === null ? null : s.roiBps / 10_000)}</dd></div>
         <div className="total"><dt>Positions</dt><dd>{countOf(s.entered, "position")}</dd></div>
       </dl>
+      {settingsChanged ? <p className="bt-draft-note">Previous run · Current settings or recorded data have changed.</p> : null}
+      {submitted === undefined ? null : (
+        <details className="bt-run-settings">
+          <summary>Settings used for this run</summary>
+          <dl className="bt-run-grid">
+            {submittedChain === undefined ? null : <div><dt>Chain</dt><dd>{submittedChain}</dd></div>}
+            <div className="bt-run-wide"><dt>Wallets followed ({submitted.strategy.wallets.length})</dt><dd className="bt-run-wallets">{submitted.strategy.wallets.join(", ")}</dd></div>
+            <div className="bt-run-wide"><dt>Replay period (UTC)</dt><dd>{formatTime(submitted.from)} – {formatTime(submitted.to)}</dd></div>
+            <div><dt>Position size</dt><dd>{formatUnits(submitted.strategy.positionQuote, quote.decimals, quote.decimals)} {quote.symbol}</dd></div>
+            <div><dt>Copy delay</dt><dd>{submitted.strategy.latencyMs / 1000} s</dd></div>
+            <div><dt>Take profit</dt><dd>{submitted.strategy.takeProfitBps === null ? "None" : `${submitted.strategy.takeProfitBps / 100}%`}</dd></div>
+            <div><dt>Stop loss</dt><dd>{submitted.strategy.stopLossBps === null ? "None" : `${submitted.strategy.stopLossBps / 100}%`}</dd></div>
+            <div><dt>Maximum hold</dt><dd>{submitted.strategy.maxHoldMs / 3_600_000} h</dd></div>
+            <div><dt>Fee / slippage</dt><dd>{submitted.costs.feeBps / 100}% / {submitted.costs.slippageBps / 100}%</dd></div>
+            <div className="bt-run-wide"><dt>Strategy fingerprint</dt><dd className="bt-run-wallets">{report.specHash}</dd></div>
+          </dl>
+        </details>
+      )}
       <table className="bt-summary" aria-label="Backtest summary">
         <tbody>
           {rows.map(([label, value]) => (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactElement } from "react";
 import type { Api, EngineStatusInfo } from "@memelens/service";
-import { blockedReason, buildSpec, checkNote, DEFAULT_FORM, reduceRun, revealsResult, type BacktestForm, type FormErrors, type FormField, type RunState } from "./backtest";
+import { backtestDraftChanged, blockedReason, buildSpec, checkNote, DEFAULT_FORM, reduceRun, revealsResult, type BacktestForm, type FormErrors, type FormField, type RunState, type SubmittedBacktest } from "./backtest";
 import { BacktestFormView, BacktestResult, EnginePanel } from "./backtest-views";
 import { cancelEngineBacktest, checkEngineUpdate, installEngineUpdate, loadEngineStatus, runEngineBacktest } from "./controller";
 import { formatAge } from "./format";
@@ -13,6 +13,7 @@ import type { Quote } from "./quote";
 
 export function BacktestScreen({ api, chain, latest, quote }: { api: Api; chain: string; latest: number; quote: Quote }): ReactElement {
   const [form, setForm] = useState<BacktestForm>(DEFAULT_FORM);
+  const [submitted, setSubmitted] = useState<SubmittedBacktest | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [run, dispatch] = useReducer(reduceRun, { phase: "idle" } as RunState);
   const [status, setStatus] = useState<EngineStatusInfo | null>(null);
@@ -77,6 +78,7 @@ export function BacktestScreen({ api, chain, latest, quote }: { api: Api; chain:
       return;
     }
     setErrors({});
+    setSubmitted({ form: { ...form }, latest, chain, quote: { ...quote }, spec: built.spec });
     dispatch({ type: "start", at: Date.now() });
     void runEngineBacktest(api, built.spec, chain).then((result) => {
       if (!alive.current) return;
@@ -110,6 +112,8 @@ export function BacktestScreen({ api, chain, latest, quote }: { api: Api; chain:
     });
   };
 
+  const settingsChanged = run.phase === "done" && submitted !== null && backtestDraftChanged(submitted, form, latest, chain);
+
   return (
     <div className="bt">
       <EnginePanel status={status} loadError={loadError} working={working} note={note} onCheck={onCheck} onInstall={onInstall} />
@@ -123,13 +127,14 @@ export function BacktestScreen({ api, chain, latest, quote }: { api: Api; chain:
         onSpan={onSpan}
         onRun={onRun}
         onCancel={onCancel}
+        settingsChanged={settingsChanged}
       />
       {run.phase === "running" ? (
         <p className="muted" role="status" data-testid="bt-running">{run.cancelling ? "Cancelling…" : `Running for ${formatAge(Math.max(0, now - run.since))}…`}</p>
       ) : null}
       {run.phase === "failed" ? <p className="error" role="alert">{`The backtest did not finish: ${run.message}`}</p> : null}
       {run.phase === "cancelled" ? <p className="muted" role="status">The backtest was cancelled.</p> : null}
-      {run.phase === "done" ? <BacktestResult report={run.report} quote={quote} headingRef={resultHeading} /> : null}
+      {run.phase === "done" && submitted !== null ? <BacktestResult report={run.report} quote={submitted.quote} headingRef={resultHeading} submitted={submitted.spec} submittedChain={submitted.chain} settingsChanged={settingsChanged} /> : null}
     </div>
   );
 }

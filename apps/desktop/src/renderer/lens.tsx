@@ -17,7 +17,7 @@ const n3 = (n: number): number => Math.round(n * 1000) / 1000;
 export function RiskGauge({ risk }: { risk: Pick<Report, "level" | "score" | "coverage"> }): ReactElement {
   if (!(risk.coverage >= 0 && risk.coverage <= 1)) throw new FormatError("a coverage must be a number from 0 to 1");
   const known = risk.level !== "unknown";
-  const measured = `${Math.round(risk.coverage * 100)}% of the signals are measured.`;
+  const measured = `${Math.round(risk.coverage * 100)}% of total signal weight is covered.`;
   const label = known ? `Risk score ${Math.round(risk.score)} of 100, ${risk.level}. ${measured}` : `Risk unknown. ${measured}`;
   const outer = gaugeArc(risk.coverage * 100, 44);
   const inner = known ? gaugeArc(Math.min(100, Math.max(0, risk.score)), 32) : null;

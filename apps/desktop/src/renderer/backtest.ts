@@ -27,6 +27,20 @@ export interface BacktestForm {
 export type FormField = Exclude<keyof BacktestForm, "span">;
 export type FormErrors = Partial<Record<FormField, string>>;
 
+/** Submitted configuration is immutable with respect to subsequent edits in the form. */
+export interface SubmittedBacktest {
+  form: BacktestForm;
+  latest: number;
+  chain: string;
+  quote: Quote;
+  spec: BacktestSpec;
+}
+
+export function backtestDraftChanged(submitted: SubmittedBacktest, draft: BacktestForm, latest: number, chain: string): boolean {
+  return submitted.latest !== latest || submitted.chain !== chain ||
+    (Object.keys(submitted.form) as (keyof BacktestForm)[]).some((key) => submitted.form[key] !== draft[key]);
+}
+
 export const DEFAULT_FORM: BacktestForm = {
   wallets: "",
   span: "30d",

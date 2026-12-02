@@ -50,14 +50,14 @@ describe("SmartTable", () => {
   });
 
   it("ranks alice first with her gain, her return on cost and what her hit rate supports (Wilson 95% lower bound for 5 of 5 = 1/1.76832 = 56.6%)", () => {
-    expect(tableRows(html, "Ranked wallets")).toEqual([["1", "alice", "+0.005 SOL", "+100.0%", "5", "100.0% 5 of 5 · supports at least 56.6%", "10"]]);
+    expect(tableRows(html, "Ranked wallets")).toEqual([["1", "alice", "+0.005 SOL", "+100.0%", "5", "100.0% 5 of 5 · 95% Wilson lower bound 56.6%", "10"]]);
   });
 
   it("lists everyone else with the reason in words, and drops nobody", () => {
     expect(tableRows(html, "Not ranked")).toEqual([
       ["bob", "Not profitable in this window", "-0.0025 SOL", "5", "10"],
-      ["carol", "Fewer than 5 closed tokens", "0 SOL", "2", "4"],
-      ["dave", "Fewer than 5 closed tokens", "0 SOL", "0", "1"],
+      ["carol", "Fewer than 5 matched tokens", "0 SOL", "2", "4"],
+      ["dave", "Fewer than 5 matched tokens", "0 SOL", "0", "1"],
     ]);
   });
 
@@ -78,7 +78,7 @@ describe("SmartTable", () => {
 
   it("uses the minimum it was given in the reason", () => {
     const out = renderToStaticMarkup(<SmartTable report={smart().report} quote={SOL} minClosed={3} onOpenWallet={noop} />);
-    expect(plain(out)).toContain("Fewer than 3 closed tokens");
+    expect(plain(out)).toContain("Fewer than 3 matched tokens");
   });
 });
 
@@ -107,6 +107,8 @@ describe("WalletPanel", () => {
     const html = renderToStaticMarkup(<WalletPanel detail={noMark} quote={SOL} tokens={META} onOpenToken={noop} />);
     expect(tableRows(html, "Positions by token")[0]![5]).toBe("no price");
     expect(plain(html)).toContain("1 token without a price is not in the unrealised total");
+    expect(plain(html)).toContain("Unrealised (partial) No price");
+    expect(plain(html)).toContain("Price coverage: 0 of 1 open tokens");
   });
 
   it("shows raw units and the address when a token is not in the feed", () => {
@@ -170,7 +172,7 @@ describe("RiskGauge", () => {
     const r = { ...report, level: "high" as const, score: 62.4, coverage: 0.57 };
     const html = renderToStaticMarkup(<RiskGauge risk={r} />);
     expect(circles(html).filter((c) => c.includes("gauge-score"))).toEqual(["gauge-score risk-high"]);
-    expect(html).toContain('aria-label="Risk score 62 of 100, high. 57% of the signals are measured."');
+    expect(html).toContain('aria-label="Risk score 62 of 100, high. 57% of total signal weight is covered."');
     expect(plain(html)).toBe("62");
   });
 
@@ -178,7 +180,7 @@ describe("RiskGauge", () => {
     const r = { ...report, level: "unknown" as const, score: 30, coverage: 0.17 };
     const html = renderToStaticMarkup(<RiskGauge risk={r} />);
     expect(circles(html).some((c) => c.includes("gauge-score"))).toBe(false);
-    expect(html).toContain('aria-label="Risk unknown. 17% of the signals are measured."');
+    expect(html).toContain('aria-label="Risk unknown. 17% of total signal weight is covered."');
     expect(plain(html)).toBe("?");
   });
 
@@ -229,5 +231,26 @@ describe("TokenPanel wallet links", () => {
   it("keeps plain text when it cannot (the existing markup)", () => {
     const html = renderToStaticMarkup(<TokenPanel detail={token("TOK5")} quote={SOL} />);
     expect(html).not.toContain('class="link wallet"');
+  });
+});
+
+describe("wallet research evidence", () => {
+  it("summarizes qualification and matched sells", () => {
+    const html = renderToStaticMarkup(<SmartTable report={smart().report} quote={SOL} minClosed={5} onOpenWallet={noop} />);
+    expect(plain(html)).toContain("Wallets assessed 4 Qualified 1 Not ranked 3");
+    expect(plain(html)).toContain("it need not be fully sold");
+    expect(plain(html)).toContain("not a guaranteed future win rate");
+  });
+  it("distinguishes priced open tokens from all traded tokens", () => {
+    const html = renderToStaticMarkup(<WalletPanel detail={wallet("dave")} quote={SOL} tokens={META} onOpenToken={noop} />);
+    expect(plain(html)).toContain("1 token 1 open token Price coverage: 1 of 1 open tokens");
+  });
+  it("labels partial valuations without discarding the known amount", () => {
+    const d = wallet("dave");
+    const first = d.pnl.tokens[0]!;
+    const mixed = { ...d, pnl: { ...d.pnl, tokens: [first, { ...first, token: "UNPRICED", unrealised: null }], totals: { ...d.pnl.totals, unmarkedTokens: ["UNPRICED"] } } };
+    const html = renderToStaticMarkup(<WalletPanel detail={mixed} quote={SOL} tokens={META} onOpenToken={noop} />);
+    expect(plain(html)).toContain("Unrealised (partial) -0.0003 SOL");
+    expect(plain(html)).toContain("Price coverage: 1 of 2 open tokens");
   });
 });
