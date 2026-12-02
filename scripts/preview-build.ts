@@ -46,6 +46,9 @@ for (const t of fixture.tokens) ask("token", { chain, token: t.token });
 for (const w of new Set<string>(fixture.trades.map((t: { wallet: string }) => t.wallet))) ask("wallet", { chain, wallet: w });
 for (const span of ["1d", "7d", "30d", "all"] as SmartSpan[]) ask("smart", { chain, ...smartWindow(latest, span), minClosed: MIN_CLOSED_TOKENS });
 store.close();
+const demo = buildSpec({ ...DEFAULT_FORM, wallets: "alice carol", positionSize: "0.001" }, latest, quoteFor(chain));
+if (!demo.ok) throw new Error(JSON.stringify(demo.errors));
+const demoRequest = { spec: demo.spec, chain };
 
 /** A real engine run over the sample, or null when no engine binary was given. */
 async function bakeReport(): Promise<unknown> {
@@ -68,9 +71,7 @@ async function bakeReport(): Promise<unknown> {
     await ingest(file, new ReplayAdapter(parseFixture(fixture)));
     const manager = new SidecarManager({ root: join(work, "engine"), dbPath: path, chain, idleMs: 5000 });
     try {
-      const built = buildSpec({ ...DEFAULT_FORM, wallets: "alice carol", positionSize: "0.001" }, latest, quoteFor(chain));
-      if (!built.ok) throw new Error(JSON.stringify(built.errors));
-      const reply = await handleEngine(createEngineService({ manager, log: () => {} }), "engineRun", { spec: built.spec, chain });
+      const reply = await handleEngine(createEngineService({ manager, log: () => {} }), "engineRun", demoRequest);
       if (!reply.ok) throw new Error(reply.error);
       return reply.data;
     } finally {
@@ -86,8 +87,10 @@ const report = await bakeReport();
 const shim = `// PREVIEW ONLY. Answers were produced by the real handler over the sample fixture.
 const replies = ${JSON.stringify(replies)};
 const REPORT = ${JSON.stringify(report)};
+const DEMO_REQUEST = ${JSON.stringify(demoRequest)};
+const PREVIEW_ENGINE = REPORT?.engineVersion ?? "0.1.2";
 const SAMPLE = ${JSON.stringify({ chain, tokens: fixture.tokens.length, trades: fixture.trades.length })};
-const sorted = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+const sorted = (v) => Array.isArray(v) ? v.map(sorted) : (v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 const ask = (channel) => async (request) => replies[channel + "|" + JSON.stringify(request)] ?? { ok: false, error: "not in the preview data" };
 const q = new URLSearchParams(location.search);
 const go = q.get("go");
@@ -117,12 +120,12 @@ else if (go === "backtest") when(".rail-item", () => {
   });
 });
 
-// The engine as the main process would report it. Checking for an update offers 0.1.2; installing it takes a moment.
+// Preview simulation only: no download or engine execution occurs in the browser.
 let loaded = !emptyDb;
 let engine = q.get("engine") ?? "none";
 let offered = null;
 const status = () => ({
-  installed: engine === "ready" ? "0.1.2" : null,
+  installed: engine === "ready" ? PREVIEW_ENGINE : null,
   running: false,
   busy: false,
   problem: engine === "problem" ? "The installed engine did not pass its check, so it was not started. Install it again with Check for update." : null,
@@ -135,13 +138,16 @@ const api = {
   feed: ask("feed"), token: ask("token"), wallet: ask("wallet"), smart: ask("smart"),
   loadSample: async () => { await wait(500); loaded = true; return ok(SAMPLE); },
   engineStatus: async () => ok(status()),
-  engineCheck: async () => { await wait(400); offered = "0.1.2"; return ok({ kind: "available", version: "0.1.2" }); },
-  engineInstall: async () => { await wait(900); engine = "ready"; offered = null; return ok({ version: "0.1.2" }); },
+  engineCheck: async () => { await wait(400); offered = PREVIEW_ENGINE; return ok({ kind: "available", version: PREVIEW_ENGINE }); },
+  engineInstall: async () => { await wait(900); engine = "ready"; offered = null; return ok({ version: PREVIEW_ENGINE }); },
   engineCancel: async () => ok({ cancelled: false }),
-  engineRun: async () => {
+  engineRun: async (request) => {
     await wait(900);
     if (q.get("fail") === "1") return { ok: false, error: "The engine stopped before it answered. Nothing was changed." };
-    return REPORT === null ? { ok: false, error: "The preview was built without an engine, so there is no real report to show." } : ok(REPORT);
+    if (REPORT === null) return { ok: false, error: "The preview was built without an engine, so there is no real report to show." };
+    if (engine !== "ready") return { ok: false, error: "The preview engine is not ready." };
+    if (JSON.stringify(sorted(request)) !== JSON.stringify(sorted(DEMO_REQUEST))) return { ok: false, error: "This browser preview has one precomputed sample run: alice carol, 0.001 SOL position size, and the other default settings. Changed settings require the desktop engine." };
+    return ok(REPORT);
   },
 };
 window.memelens = Object.freeze(api);

@@ -16,14 +16,14 @@ Date: 2026-12-02. Original development VM permanently unavailable (owner report)
 |---|---|---|
 | 25bb2d9 | Product roadmap and development ledger | Pending reconstruction |
 | fb7cadd | Versioned isolated preview deployment | Pending |
-| 53a4dc1 | Backtest heading focus and regression | Pending |
+| 53a4dc1 | Backtest heading focus and regression | Source and CSS test reconstructed; browser gate pending |
 | cb7d9e4 | Verification ledger | Pending |
-| 59b0f28 | Submitted strategy provenance, strict preview request validation | Pending |
+| 59b0f28 | Submitted strategy provenance, strict preview request validation | Source and regression tests reconstructed; CI pending |
 | c3f0ec8 | Verification ledger | Pending |
 | a3075d6 | Backtest form and accessibility | Pending |
 | e5d0857 | Weighted risk coverage and disclosure | Pending |
 | f588c21 | Wallet price coverage and statistical evidence | Pending |
-| 20cd600 | Static-only public preview routing; use new deployment configuration | Pending |
+| Unverified local hash | Static-only public preview routing; use new deployment configuration | Pending |
 | 92f6c4c | Discovery filters, chart, isolated rich synthetic scenario and experience standard | Pending |
 | 550e6ea | Dual-theme design, sorting, chart inspection, evidence navigation | Pending |
 
@@ -44,3 +44,7 @@ Preserve local-first read-only research architecture, real engine calculations, 
 ## Status
 
 Remote source recovery verified; reconstruction branch initialized. No new build, source reconstruction, database recovery, or production deployment has yet been verified. Next: baseline build and restore the missing changes in dependency order.
+
+## 2026-12-02 — first reconstructed source milestone
+
+Recovered submitted run settings, stale-draft warnings, strategy fingerprint, exact position-size display, and content-sized result focus target. In addition to the prior implementation, capture chain and quote currency with the submitted run so changing chain context cannot relabel an old report. Preview bridge now rejects changed strategy inputs and missing engine status rather than showing the wrong report. Source reconstructed against actual remote files; new unit and preview contract tests included. No claim of a fresh passing build until CI confirms it. Main and engine repositories unchanged.

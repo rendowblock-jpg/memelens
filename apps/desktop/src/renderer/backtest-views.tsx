@@ -1,6 +1,6 @@
 import type { ReactElement, Ref } from "react";
 import type { EngineStatusInfo } from "@memelens/service";
-import type { BacktestReport, ExitReason } from "@memelens/sidecar";
+import type { BacktestReport, BacktestSpec, ExitReason } from "@memelens/sidecar";
 import type { BacktestForm, FormErrors, FormField, RunState } from "./backtest";
 import { countOf, formatSignedPercent, formatTime, formatUnits, shortAddress } from "./format";
 import type { SmartSpan } from "./model";
@@ -77,6 +77,7 @@ export interface FormViewProps {
   onSpan(span: SmartSpan): void;
   onRun(): void;
   onCancel(): void;
+  settingsChanged?: boolean;
 }
 
 interface FieldDef {
@@ -95,7 +96,7 @@ const FIELDS: readonly FieldDef[] = [
   { field: "slippagePct", label: () => "Slippage (%)", hint: "Price moving against us on every fill." },
 ];
 
-export function BacktestFormView({ form, errors, quote, blockedReason, run, onChange, onSpan, onRun, onCancel }: FormViewProps): ReactElement {
+export function BacktestFormView({ form, errors, quote, blockedReason, run, onChange, onSpan, onRun, onCancel, settingsChanged = false }: FormViewProps): ReactElement {
   const running = run.phase === "running";
   const cancelling = run.phase === "running" && run.cancelling;
 
@@ -171,13 +172,14 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
         )}
         {blockedReason === null ? null : <p className="muted">{blockedReason}</p>}
       </div>
+      {settingsChanged ? <p className="bt-draft-note" role="status">Settings changed. The result below is from the previous run. Run again to update it.</p> : null}
     </form>
   );
 }
 
 // ----------------------------------------------------------------------------------------------------- the result
 
-export function BacktestResult({ report, quote, headingRef }: { report: BacktestReport; quote: Quote; headingRef?: Ref<HTMLHeadingElement> }): ReactElement {
+export function BacktestResult({ report, quote, headingRef, submitted, submittedChain, settingsChanged = false }: { report: BacktestReport; quote: Quote; headingRef?: Ref<HTMLHeadingElement>; submitted?: BacktestSpec; submittedChain?: string; settingsChanged?: boolean }): ReactElement {
   const s = report.summary;
   const amount = (raw: string): string => `${formatUnits(raw, quote.decimals)} ${quote.symbol}`;
   const exits = (Object.keys(EXIT_LABELS) as ExitReason[]).map((reason) => `${EXIT_LABELS[reason]} ${s.exits[reason]}`).join(" · ");
@@ -213,6 +215,24 @@ export function BacktestResult({ report, quote, headingRef }: { report: Backtest
         <div className="total"><dt>Return on cost</dt><dd>{formatSignedPercent(s.roiBps === null ? null : s.roiBps / 10_000)}</dd></div>
         <div className="total"><dt>Positions</dt><dd>{countOf(s.entered, "position")}</dd></div>
       </dl>
+      {settingsChanged ? <p className="bt-draft-note">Previous run · Current settings or recorded data have changed.</p> : null}
+      {submitted === undefined ? null : (
+        <details className="bt-run-settings">
+          <summary>Settings used for this run</summary>
+          <dl className="bt-run-grid">
+            {submittedChain === undefined ? null : <div><dt>Chain</dt><dd>{submittedChain}</dd></div>}
+            <div className="bt-run-wide"><dt>Wallets followed ({submitted.strategy.wallets.length})</dt><dd className="bt-run-wallets">{submitted.strategy.wallets.join(", ")}</dd></div>
+            <div className="bt-run-wide"><dt>Replay period (UTC)</dt><dd>{formatTime(submitted.from)} – {formatTime(submitted.to)}</dd></div>
+            <div><dt>Position size</dt><dd>{formatUnits(submitted.strategy.positionQuote, quote.decimals, quote.decimals)} {quote.symbol}</dd></div>
+            <div><dt>Copy delay</dt><dd>{submitted.strategy.latencyMs / 1000} s</dd></div>
+            <div><dt>Take profit</dt><dd>{submitted.strategy.takeProfitBps === null ? "None" : `${submitted.strategy.takeProfitBps / 100}%`}</dd></div>
+            <div><dt>Stop loss</dt><dd>{submitted.strategy.stopLossBps === null ? "None" : `${submitted.strategy.stopLossBps / 100}%`}</dd></div>
+            <div><dt>Maximum hold</dt><dd>{submitted.strategy.maxHoldMs / 3_600_000} h</dd></div>
+            <div><dt>Fee / slippage</dt><dd>{submitted.costs.feeBps / 100}% / {submitted.costs.slippageBps / 100}%</dd></div>
+            <div className="bt-run-wide"><dt>Strategy fingerprint</dt><dd className="bt-run-wallets">{report.specHash}</dd></div>
+          </dl>
+        </details>
+      )}
       <table className="bt-summary" aria-label="Backtest summary">
         <tbody>
           {rows.map(([label, value]) => (

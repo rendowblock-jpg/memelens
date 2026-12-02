@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { EngineStatusInfo } from "@memelens/service";
 import type { BacktestReport, Position } from "@memelens/sidecar";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FORM, type BacktestForm, type FormErrors, type RunState } from "./backtest";
+import { buildSpec, DEFAULT_FORM, type BacktestForm, type FormErrors, type RunState } from "./backtest";
 import { BacktestFormView, BacktestResult, EnginePanel, MAX_POSITION_ROWS, type EnginePanelProps, type FormViewProps } from "./backtest-views";
 import { quoteFor, RAW_QUOTE } from "./quote";
 
@@ -306,5 +306,22 @@ describe("BacktestResult: nothing entered", () => {
   });
   it("does not say it when something was entered", () => {
     expect(result(report())).not.toContain("bt-empty");
+  });
+});
+
+describe("submitted backtest settings", () => {
+  it("shows the submitted parameters and warns on a changed draft", () => {
+    const built = buildSpec({ ...DEFAULT_FORM, wallets: "alice carol", positionSize: "0.000000001", takeProfitPct: "12.34", feePct: "0.25" }, 1_700_020_700_000, SOL);
+    if (!built.ok) throw new Error(JSON.stringify(built.errors));
+    const html = renderToStaticMarkup(<BacktestResult report={report()} quote={SOL} submitted={built.spec} submittedChain="solana" settingsChanged />);
+    const text = plain(html);
+    expect(text).toContain("Previous run");
+    expect(text).toContain("Settings used for this run");
+    expect(text).toContain("alice, carol");
+    expect(text).toContain("0.000000001 SOL");
+    expect(text).toContain("12.34%");
+    expect(text).toContain("0.25% / 1%");
+    expect(text).toContain(report().specHash);
+    expect(renderToStaticMarkup(<BacktestResult report={report()} quote={SOL} submitted={built.spec} />)).not.toContain("Previous run");
   });
 });

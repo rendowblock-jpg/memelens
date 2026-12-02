@@ -1,7 +1,7 @@
 import { parseBacktestSpec, type BacktestReport } from "@memelens/sidecar";
 import { describe, expect, it } from "vitest";
 import type { EngineStatusInfo } from "@memelens/service";
-import { backtestWindow, blockedReason, buildSpec, checkNote, DEFAULT_FORM, parseAmount, parsePercent, parseWallets, reduceRun, type BacktestForm, type RunState, revealsResult } from "./backtest";
+import { backtestDraftChanged, backtestWindow, blockedReason, buildSpec, checkNote, DEFAULT_FORM, parseAmount, parsePercent, parseWallets, reduceRun, type BacktestForm, type RunState, revealsResult } from "./backtest";
 import { FormatError } from "./format";
 import { quoteFor, RAW_QUOTE } from "./quote";
 
@@ -379,5 +379,22 @@ describe("revealsResult", () => {
     expect(revealsResult(phases.running, phases.failed)).toBe(false);
     expect(revealsResult(phases.running, phases.cancelled)).toBe(false);
     expect(revealsResult(phases.running, phases.running)).toBe(false);
+  });
+});
+
+describe("submitted backtest provenance", () => {
+  it("flags every changed draft field, chain, and data window without mutating the submitted form", () => {
+    const original = form();
+    const built = buildSpec(original, LATEST, SOL);
+    if (!built.ok) throw new Error(JSON.stringify(built.errors));
+    const submitted = { form: { ...original }, latest: LATEST, chain: "solana", quote: SOL, spec: built.spec };
+    expect(backtestDraftChanged(submitted, { ...original }, LATEST, "solana")).toBe(false);
+    for (const field of Object.keys(original) as (keyof BacktestForm)[]) {
+      const edited = { ...original, [field]: field === "span" ? (original.span === "7d" ? "1d" : "7d") : original[field] + "x" } as BacktestForm;
+      expect(backtestDraftChanged(submitted, edited, LATEST, "solana"), field).toBe(true);
+    }
+    expect(backtestDraftChanged(submitted, original, LATEST + 1, "solana")).toBe(true);
+    expect(backtestDraftChanged(submitted, original, LATEST, "synthetic")).toBe(true);
+    expect(submitted.form).toEqual(original);
   });
 });
