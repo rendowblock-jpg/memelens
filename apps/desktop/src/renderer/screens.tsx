@@ -244,7 +244,8 @@ const ITEMS: readonly { screen: Screen; label: string }[] = [
 export function Rail({ current, onGo }: { current: Screen; onGo: (screen: Exclude<Screen, "wallet">) => void }): ReactElement {
   return (
     <nav className="rail" aria-label="Main">
-      <Brand />
+      <div className="brand-lockup"><Brand /><span className="brand-wordmark" aria-hidden="true">MemeLens<small>RESEARCH TERMINAL</small></span></div>
+      <span className="rail-section-label">WORKSPACE</span>
       {ITEMS.filter((i) => i.screen !== "wallet" || current === "wallet").map((i) => (
         <button
           key={i.screen}
@@ -259,6 +260,7 @@ export function Rail({ current, onGo }: { current: Screen; onGo: (screen: Exclud
           <span className="rail-label">{i.label}</span>
         </button>
       ))}
+      <div className="rail-footer"><span>Research only</span><small>Local data · No trading</small></div>
     </nav>
   );
 }

@@ -22,6 +22,7 @@ import { buildSpec, DEFAULT_FORM } from "../apps/desktop/src/renderer/backtest";
 import { MIN_CLOSED_TOKENS } from "../apps/desktop/src/renderer/controller";
 import { smartWindow, type SmartSpan } from "../apps/desktop/src/renderer/model";
 import { quoteFor } from "../apps/desktop/src/renderer/quote";
+import { researchFixture, type RawFixture } from "./research-fixture";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "apps/desktop/dist/preview");
@@ -29,29 +30,33 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "apps/desktop/dist/renderer"), out, { recursive: true });
 
-const fixture = JSON.parse(readFileSync(join(root, "packages/data/fixtures/sample.json"), "utf8"));
-const store = Store.open(":memory:");
-await ingest(store, new ReplayAdapter(parseFixture(fixture)));
-const chain: string = fixture.chain;
-const latest = store.latestTime(chain)!;
-
-const replies: Record<string, unknown> = {};
-const key = (channel: string, request: object): string => `${channel}|${JSON.stringify(request)}`;
-const ask = (channel: string, request: object): void => {
-  replies[key(channel, request)] = handle(store, channel, request);
-};
-ask("overview", {});
-ask("feed", { chain });
-for (const t of fixture.tokens) ask("token", { chain, token: t.token });
-for (const w of new Set<string>(fixture.trades.map((t: { wallet: string }) => t.wallet))) ask("wallet", { chain, wallet: w });
-for (const span of ["1d", "7d", "30d", "all"] as SmartSpan[]) ask("smart", { chain, ...smartWindow(latest, span), minClosed: MIN_CLOSED_TOKENS });
-store.close();
-const demo = buildSpec({ ...DEFAULT_FORM, wallets: "alice carol", positionSize: "0.001" }, latest, quoteFor(chain));
-if (!demo.ok) throw new Error(JSON.stringify(demo.errors));
-const demoRequest = { spec: demo.spec, chain };
+const fixture: RawFixture = JSON.parse(readFileSync(join(root, "packages/data/fixtures/sample.json"), "utf8"));
+const research = researchFixture(fixture);
+async function buildReplies(data: RawFixture) {
+  const store = Store.open(":memory:");
+  try {
+    await ingest(store, new ReplayAdapter(parseFixture(data)));
+    const chain = data.chain;
+    const latest = store.latestTime(chain)!;
+    const replies: Record<string, unknown> = {};
+    const ask = (channel: string, request: object): void => { replies[channel + "|" + JSON.stringify(request)] = handle(store, channel, request); };
+    ask("overview", {});
+    ask("feed", { chain });
+    for (const t of data.tokens) ask("token", { chain, token: t.token });
+    const wallets = new Set([...data.trades.map(t=>t.wallet), ...data.snapshots.flatMap(s=>s.holdings.map(h=>h.address))]);
+    for (const wallet of wallets) ask("wallet", { chain, wallet });
+    for (const span of ["1d", "7d", "30d", "all"] as SmartSpan[]) ask("smart", { chain, ...smartWindow(latest, span), minClosed: MIN_CLOSED_TOKENS });
+    const demo = buildSpec({ ...DEFAULT_FORM, wallets: "alice carol", positionSize: "0.001" }, latest, quoteFor(chain));
+    if (!demo.ok) throw new Error(JSON.stringify(demo.errors));
+    return { replies, demoRequest:{spec:demo.spec,chain}, sample:{chain,tokens:data.tokens.length,trades:data.trades.length} };
+  } finally { store.close(); }
+}
+const baseline = await buildReplies(fixture);
+const extended = await buildReplies(research);
 
 /** A real engine run over the sample, or null when no engine binary was given. */
-async function bakeReport(): Promise<unknown> {
+async function bakeReport(fixture: RawFixture, demoRequest: typeof baseline.demoRequest): Promise<unknown> {
+  const chain = fixture.chain;
   const bin = process.env["MEMELENS_SIDECAR_BIN"];
   if (bin === undefined || !existsSync(bin)) return null;
   const work = mkdtempSync(join(tmpdir(), "memelens-preview-"));
@@ -82,17 +87,21 @@ async function bakeReport(): Promise<unknown> {
     rmSync(work, { recursive: true, force: true });
   }
 }
-const report = await bakeReport();
+const report = await bakeReport(fixture, baseline.demoRequest);
+const researchReport = await bakeReport(research, extended.demoRequest);
 
-const shim = `// PREVIEW ONLY. Answers were produced by the real handler over the sample fixture.
-const replies = ${JSON.stringify(replies)};
-const REPORT = ${JSON.stringify(report)};
-const DEMO_REQUEST = ${JSON.stringify(demoRequest)};
+const shim = `// PREVIEW ONLY. Real handlers over isolated synthetic scenarios.
+const BASELINE_REPORT = ${JSON.stringify(report)};
+const RESEARCH_REPORT = ${JSON.stringify(researchReport)};
+const q = new URLSearchParams(location.search);
+const isResearch = q.get("scenario") === "research";
+const replies = isResearch ? ${JSON.stringify(extended.replies)} : ${JSON.stringify(baseline.replies)};
+const REPORT = isResearch ? RESEARCH_REPORT : BASELINE_REPORT;
+const DEMO_REQUEST = isResearch ? ${JSON.stringify(extended.demoRequest)} : ${JSON.stringify(baseline.demoRequest)};
 const PREVIEW_ENGINE = REPORT?.engineVersion ?? "0.1.2";
-const SAMPLE = ${JSON.stringify({ chain, tokens: fixture.tokens.length, trades: fixture.trades.length })};
+const SAMPLE = isResearch ? ${JSON.stringify(extended.sample)} : ${JSON.stringify(baseline.sample)};
 const sorted = (v) => Array.isArray(v) ? v.map(sorted) : (v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 const ask = (channel) => async (request) => replies[channel + "|" + JSON.stringify(request)] ?? { ok: false, error: "not in the preview data" };
-const q = new URLSearchParams(location.search);
 const go = q.get("go");
 const emptyDb = q.get("db") === "empty";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -107,7 +116,7 @@ const setField = (id, value) => {
 if (go === "tok1") when(".token-panel .gauge", () => document.querySelector('tr[data-token="TOK1"] button').click());
 else if (go === "smart" || (go && go.startsWith("wallet-"))) when(".rail-item", () => {
   rail("Smart").click();
-  if (go.startsWith("wallet-")) when("table.smart-ranked", () => [...document.querySelectorAll("button.wallet")].find((x) => x.textContent === go.slice(7)).click());
+  if (go.startsWith("wallet-")) { const timer = setInterval(() => { const b = [...document.querySelectorAll("button.wallet")].find(x=>x.title === go.slice(7)); if (b) { clearInterval(timer); b.click(); } }, 50); setTimeout(()=>clearInterval(timer),10000); }
 });
 else if (go === "backtest") when(".rail-item", () => {
   rail("Backtest").click();
@@ -155,4 +164,4 @@ window.memelens = Object.freeze(api);
 writeFileSync(join(out, "preview-data.js"), shim);
 const html = readFileSync(join(out, "index.html"), "utf8").replace('<script type="module" src="main.js">', '<script src="preview-data.js"></script>\n    <script type="module" src="main.js">');
 writeFileSync(join(out, "index.html"), html);
-console.log("preview built:", out, Object.keys(replies).length, "replies");
+console.log("preview built:", out, Object.keys(baseline.replies).length, "baseline replies;", Object.keys(extended.replies).length, "research replies");

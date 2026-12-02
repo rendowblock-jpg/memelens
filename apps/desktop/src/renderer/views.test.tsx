@@ -5,6 +5,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { ReplayAdapter, Store, ingest, parseFixture } from "@memelens/data";
 import { handle } from "@memelens/service";
 import { FormatError } from "./format";
+import { Discovery, filterDiscovery, sortDiscovery } from "./discovery";
+import { plotRecordedTrades, TradePriceChart } from "./trade-chart";
 import { quoteFor, RAW_QUOTE } from "./quote";
 import { DataNotice, FeedTable, RiskBadge, TokenPanel, type FeedData, type TokenData } from "./views";
 
@@ -303,5 +305,42 @@ describe("risk evidence disclosures", () => {
     const html = renderToStaticMarkup(<TokenPanel detail={detail} quote={SOL} />);
     expect(plain(html)).toContain("Not a probability of loss or a prediction.");
     expect(plain(html)).toContain("6 of 10 signals measured · 57% of total signal weight covered.");
+  });
+});
+
+describe("reconstructed discovery and chart", () => {
+  it("filters by symbol and risk without mutating source", () => {
+    const rows=feedData().rows;
+    expect(filterDiscovery(rows," syn1 ","all").map(r=>r.token)).toEqual(["TOK1"]);
+    expect(filterDiscovery(rows,"TOK5","flagged").map(r=>r.token)).toEqual(["TOK5"]);
+    expect(filterDiscovery(rows,"","elevated").map(r=>r.token)).toEqual(["TOK5"]);
+    expect(filterDiscovery(rows,"","unknown").map(r=>r.token)).toEqual(["TOK4","TOK3","TOK2","TOK1"]);
+    expect(filterDiscovery(rows,"syn1","flagged")).toEqual([]);
+    expect(rows).toHaveLength(5);
+    expect(plain(renderToStaticMarkup(<Discovery feed={feedData()} quote={SOL} selected="TOK5" onSelect={noop}/>))).toContain("Tokens in feed 5 High / critical 1 Unknown risk 4");
+  });
+  it("sorts volume precisely even above 2^53", () => {
+    const rows=feedData().rows;
+    const a={...rows[0]!,volumeQuote:"9007199254740992"};
+    const b={...rows[1]!,volumeQuote:"9007199254740993"};
+    expect(sortDiscovery([a,b],"volume").map(r=>r.token)).toEqual([b.token,a.token]);
+    expect(sortDiscovery(rows,"newest")).toEqual(rows);
+    expect(sortDiscovery(rows,"coverage")[0]?.risk.coverage).toBe(0.57);
+  });
+  it("plots actual priced observations in chronological order", () => {
+    const trades=tokenData("TOK5").recentTrades;
+    const plot=plotRecordedTrades(trades)!;
+    expect(plot.points).toHaveLength(trades.filter(t=>BigInt(t.quote)>0n&&BigInt(t.amount)>0n).length);
+    expect(plot.first.time).toBeLessThanOrEqual(plot.last.time);
+    expect(plot.points.every(p=>p.x>=12&&p.x<=348&&p.y>=12&&p.y<=100)).toBe(true);
+    expect(plotRecordedTrades([])).toBeNull();
+    expect(plotRecordedTrades([{...trades[0]!,quote:"0"}])).toBeNull();
+    expect(plotRecordedTrades([trades[0]!])?.points).toEqual([{id:trades[0]!.id,x:180,y:56}]);
+    expect(plain(renderToStaticMarkup(<TradePriceChart trades={[]} tokenDecimals={6} quote={SOL}/>))).toContain("No priced trades available");
+  });
+  it("normalizes exact ratios without losing one-unit differences in huge amounts", () => {
+    const t=tokenData("TOK5").recentTrades[0]!;
+    const points=["1000000000000000000000","1000000000000000000001","1000000000000000000002"].map((quote,i)=>({...t,id:String(i),time:i+1,amount:"1000000000000000000000",quote}));
+    expect(plotRecordedTrades(points)?.points.map(p=>p.y)).toEqual([100,56,12]);
   });
 });

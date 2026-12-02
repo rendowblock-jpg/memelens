@@ -37,3 +37,15 @@ for (const edit of [
 assert.equal((await bridge("?engine=none").api.engineRun(request)).ok, false);
 assert.equal((await bridge("?engine=ready&fail=1").api.engineRun(request)).ok, false);
 console.log("Preview contract passed: valid sample accepted, changed inputs and unavailable engine refused.");
+
+const rich = bridge("?scenario=research&engine=ready");
+const richFeed = clone(await rich.api.feed({chain:"synthetic"}));
+const baseFeed = clone(await api.feed({chain:"synthetic"}));
+assert.equal(baseFeed.data.rows.length,5);
+assert.equal(richFeed.data.rows.length,32);
+assert.ok(rich.report);
+assert.deepEqual(clone(await rich.api.engineRun(rich.request)),{ok:true,data:rich.report});
+for(const row of richFeed.data.rows) assert.equal((await rich.api.token({chain:"synthetic",token:row.token})).ok,true);
+assert.equal((await rich.api.wallet({chain:"synthetic",wallet:"demo-holder-1"})).ok,true);
+assert.equal((await api.token({chain:"synthetic",token:"DEMO-001-FICTIONAL"})).ok,false);
+console.log("Research scenario: 32 fictional tokens, independently baked engine report and isolated navigation.");
