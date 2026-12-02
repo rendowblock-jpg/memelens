@@ -79,11 +79,11 @@ describe("FeedTable", () => {
   //          300000 for 400 = 0.75; 500000 for 400 = 1.25.
   //  volume = sum of the quote side: 5,000,000 / 4,500,000 / 4,500,000 / 5,200,000 / 5,400,000 lamports (summed from the fixture).
   it.each([
-    ["TOK5", ["SYN5 TOK5", "45m", "0.5 SOL", "0.005 SOL", "5", "4", "100.0%", "critical 93 ⚑ mintAuthority 57% of signals known"]],
-    ["TOK4", ["SYN4 TOK4", "1h 45m", "0.5 SOL", "0.0045 SOL", "4", "—", "—", "unknown 17% of signals known"]],
-    ["TOK3", ["SYN3 TOK3", "2h 45m", "0.5 SOL", "0.0045 SOL", "4", "—", "—", "unknown 17% of signals known"]],
-    ["TOK2", ["SYN2 TOK2", "3h 45m", "0.75 SOL", "0.0052 SOL", "6", "—", "—", "unknown 17% of signals known"]],
-    ["TOK1", ["SYN1 TOK1", "4h 45m", "1.25 SOL", "0.0054 SOL", "6", "3", "100.0%", "unknown 45% of signals known"]],
+    ["TOK5", ["SYN5 TOK5", "45m", "0.5 SOL", "0.005 SOL", "5", "4", "100.0%", "critical 93 ⚑ mintAuthority 57% weight covered"]],
+    ["TOK4", ["SYN4 TOK4", "1h 45m", "0.5 SOL", "0.0045 SOL", "4", "—", "—", "unknown 17% weight covered"]],
+    ["TOK3", ["SYN3 TOK3", "2h 45m", "0.5 SOL", "0.0045 SOL", "4", "—", "—", "unknown 17% weight covered"]],
+    ["TOK2", ["SYN2 TOK2", "3h 45m", "0.75 SOL", "0.0052 SOL", "6", "—", "—", "unknown 17% weight covered"]],
+    ["TOK1", ["SYN1 TOK1", "4h 45m", "1.25 SOL", "0.0054 SOL", "6", "3", "100.0%", "unknown 45% weight covered"]],
   ])("shows the row for %s", (token, expected) => {
     expect(feedRow(html, token!)).toEqual(expected);
   });
@@ -126,19 +126,19 @@ describe("RiskBadge", () => {
   const base = { score: 12.4, level: "low" as const, coverage: 0.9, hardFlags: [] };
 
   it("shows a known level with its rounded score", () => {
-    expect(plain(renderToStaticMarkup(<RiskBadge risk={base} />))).toBe("low 12 90% of signals known");
+    expect(plain(renderToStaticMarkup(<RiskBadge risk={base} />))).toBe("low 12 90% weight covered");
     expect(renderToStaticMarkup(<RiskBadge risk={base} />)).toContain('class="badge risk-low"');
   });
 
   it("never shows a number for an unknown level", () => {
     const out = renderToStaticMarkup(<RiskBadge risk={{ ...base, level: "unknown", score: 66.4, coverage: 0.45 }} />);
-    expect(plain(out)).toBe("unknown 45% of signals known");
+    expect(plain(out)).toBe("unknown 45% weight covered");
     expect(out).toContain("risk-unknown");
   });
 
   it("lists every hard flag", () => {
     const out = renderToStaticMarkup(<RiskBadge risk={{ ...base, level: "high", score: 80, hardFlags: ["mintAuthority", "freezeAuthority"] }} />);
-    expect(plain(out)).toBe("high 80 ⚑ mintAuthority, freezeAuthority 90% of signals known");
+    expect(plain(out)).toBe("high 80 ⚑ mintAuthority, freezeAuthority 90% weight covered");
   });
 });
 
@@ -179,8 +179,8 @@ describe("TokenPanel for TOK5 (critical, mint authority active)", () => {
       ["Share of volume that looks like wash trading", "no wash-trade detector yet", "—"],
       ["Token age", "45m", "8.8"],
     ]);
-    expect(text).toContain("critical 93 ⚑ mintAuthority 57% of signals known");
-    expect(text).not.toContain("Not enough of the signals");
+    expect(text).toContain("critical 93 ⚑ mintAuthority 57% weight covered");
+    expect(text).not.toContain("Insufficient weighted coverage");
   });
 
   it("shows the holder statistics and the top holders (6 decimals: 1000 raw = 0.001)", () => {
@@ -212,8 +212,8 @@ describe("TokenPanel for TOK1 (level unknown, authorities not known)", () => {
   const text = plain(html);
 
   it("explains why there is no level, and shows the unknown authorities as unknown", () => {
-    expect(text).toContain("unknown 45% of signals known");
-    expect(text).toContain("Not enough of the signals are known to give a level. The score below covers only what is known.");
+    expect(text).toContain("unknown 45% weight covered");
+    expect(text).toContain("Insufficient weighted coverage for a risk level. Missing signals are not evidence of safety.");
     expect(text).toContain("mint authority unknown · freeze authority unknown");
     expect(text).toContain("Last price 1.25 SOL");
   });
@@ -290,5 +290,18 @@ describe("TokenPanel with missing data", () => {
     const out = renderToStaticMarkup(<TokenPanel detail={{ ...d, info: { ...d.info, symbol: null, creator: null } }} quote={SOL} />);
     expect(plain(out)).toContain("TOK5 TOK5");
     expect(plain(out)).toContain("creator unknown");
+  });
+});
+
+describe("risk evidence disclosures", () => {
+  it("reports the feed scope and provisional risk status", () => {
+    const html = renderToStaticMarkup(<FeedTable feed={feedData()} quote={SOL} selected={null} onSelect={() => {}} />);
+    expect(plain(html)).toContain("5 tokens shown Newest first · Provisional risk scores");
+  });
+  it("distinguishes measured signal count from weight coverage", () => {
+    const detail = tokenData("TOK5");
+    const html = renderToStaticMarkup(<TokenPanel detail={detail} quote={SOL} />);
+    expect(plain(html)).toContain("Not a probability of loss or a prediction.");
+    expect(plain(html)).toContain("6 of 10 signals measured · 57% of total signal weight covered.");
   });
 });

@@ -100,8 +100,8 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
   const running = run.phase === "running";
   const cancelling = run.phase === "running" && run.cancelling;
 
-  const describe = (field: FormField): { "aria-invalid"?: true; "aria-describedby"?: string } =>
-    errors[field] === undefined ? {} : { "aria-invalid": true, "aria-describedby": `bt-${field}-error` };
+  const describe = (field: FormField): { "aria-invalid"?: true; "aria-describedby": string } =>
+    errors[field] === undefined ? { "aria-describedby": `bt-${field}-hint` } : { "aria-invalid": true, "aria-describedby": `bt-${field}-hint bt-${field}-error` };
   const error = (field: FormField): ReactElement | null =>
     errors[field] === undefined ? null : <p className="field-error" id={`bt-${field}-error`} role="alert">{errors[field]}</p>;
 
@@ -114,13 +114,14 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
         if (!running && blockedReason === null) onRun();
       }}
     >
-      <fieldset disabled={running}>
-        <legend>Follow chosen wallets</legend>
-        <div className="field wide">
+      <div className="bt-form-layout">
+      <fieldset className="bt-selection" disabled={running}>
+        <legend>Wallets &amp; replay period</legend>
+        <div className="field">
           <label htmlFor="bt-wallets">Wallets to follow</label>
           <textarea
             id="bt-wallets"
-            rows={4}
+            rows={3}
             spellCheck={false}
             autoComplete="off"
             value={form.wallets}
@@ -128,20 +129,23 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
             onChange={(e) => onChange("wallets", e.target.value)}
             {...describe("wallets")}
           />
-          <p className="hint">One address per line, or separated by commas. Up to 100.</p>
+          <p className="hint" id="bt-wallets-hint">One address per line, or separated by commas. Up to 100.</p>
           {error("wallets")}
         </div>
-        <div className="field wide">
+        <div className="field">
           <span className="label" id="bt-span-label">Period</span>
-          <div className="segmented" role="group" aria-labelledby="bt-span-label">
+          <div className="segmented bt-period" role="group" aria-labelledby="bt-span-label" aria-describedby="bt-span-hint">
             {BACKTEST_SPANS.map((s) => (
               <button key={s.span} type="button" aria-pressed={s.span === form.span} onClick={() => onSpan(s.span)} disabled={running}>
                 {s.label}
               </button>
             ))}
           </div>
-          <p className="hint">Ends at the newest recorded trade, not at today's date.</p>
+          <p className="hint" id="bt-span-hint">Ends at the newest recorded trade, not at today's date.</p>
         </div>
+      </fieldset>
+      <fieldset className="bt-parameters" disabled={running}>
+        <legend>Execution &amp; risk controls</legend>
         {FIELDS.map((f) => (
           <div className="field" key={f.field}>
             <label htmlFor={`bt-${f.field}`}>{f.label(quote)}</label>
@@ -155,11 +159,12 @@ export function BacktestFormView({ form, errors, quote, blockedReason, run, onCh
               onChange={(e) => onChange(f.field, e.target.value)}
               {...describe(f.field)}
             />
-            <p className="hint">{f.hint}</p>
+            <p className="hint" id={`bt-${f.field}-hint`}>{f.hint}</p>
             {error(f.field)}
           </div>
         ))}
       </fieldset>
+      </div>
       <div className="bt-actions">
         {running ? (
           <button type="button" onClick={onCancel} disabled={cancelling}>

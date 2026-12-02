@@ -147,10 +147,10 @@ describe("BacktestFormView", () => {
   it("shows a message beside each wrong field and marks only those fields invalid", () => {
     const html = formView({}, {}, { wallets: "Enter at least one wallet address.", feePct: "Enter a percentage from 0 to 10." });
     expect(html).toMatch(/<p[^>]*id="bt-wallets-error"[^>]*role="alert"[^>]*>Enter at least one wallet address\.<\/p>|<p[^>]*role="alert"[^>]*id="bt-wallets-error"[^>]*>Enter at least one wallet address\.<\/p>/);
-    expect(control(html, "bt-wallets")).toMatchObject({ "aria-invalid": "true", "aria-describedby": "bt-wallets-error" });
-    expect(control(html, "bt-feePct")).toMatchObject({ "aria-invalid": "true", "aria-describedby": "bt-feePct-error" });
+    expect(control(html, "bt-wallets")).toMatchObject({ "aria-invalid": "true", "aria-describedby": "bt-wallets-hint bt-wallets-error" });
+    expect(control(html, "bt-feePct")).toMatchObject({ "aria-invalid": "true", "aria-describedby": "bt-feePct-hint bt-feePct-error" });
     expect(control(html, "bt-slippagePct")?.["aria-invalid"]).toBeUndefined();
-    expect(control(html, "bt-slippagePct")?.["aria-describedby"]).toBeUndefined();
+    expect(control(html, "bt-slippagePct")?.["aria-describedby"]).toBe("bt-slippagePct-hint");
     expect(html).not.toContain("bt-slippagePct-error");
   });
   it("has the run button on when nothing blocks it", () => {
@@ -323,5 +323,18 @@ describe("submitted backtest settings", () => {
     expect(text).toContain("0.25% / 1%");
     expect(text).toContain(report().specHash);
     expect(renderToStaticMarkup(<BacktestResult report={report()} quote={SOL} submitted={built.spec} />)).not.toContain("Previous run");
+  });
+});
+
+describe("backtest workspace recovery", () => {
+  it("groups inputs and associates all field hints with their controls", () => {
+    const html = formView();
+    expect(html).toMatch(/<fieldset class="bt-selection"[^>]*><legend>Wallets &amp; replay period<\/legend>/);
+    expect(html).toMatch(/<fieldset class="bt-parameters"[^>]*><legend>Execution &amp; risk controls<\/legend>/);
+    for (const field of ["wallets", "delaySeconds", "positionSize", "takeProfitPct", "stopLossPct", "maxHoldHours", "feePct", "slippagePct"]) {
+      expect(control(html, `bt-${field}`)?.["aria-describedby"]).toBe(`bt-${field}-hint`);
+      expect(html).toContain(`id="bt-${field}-hint"`);
+    }
+    expect(html).toContain('aria-describedby="bt-span-hint"');
   });
 });

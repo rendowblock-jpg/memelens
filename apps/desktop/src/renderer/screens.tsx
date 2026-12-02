@@ -32,7 +32,7 @@ function WalletButton({ address, onOpen }: { address: string; onOpen: (wallet: s
 }
 
 const REASONS: Record<string, (minClosed: number) => string> = {
-  "too-few-closed-tokens": (n) => `Fewer than ${n} closed tokens`,
+  "too-few-closed-tokens": (n) => `Fewer than ${n} matched tokens`,
   "not-profitable": () => "Not profitable in this window",
 };
 
@@ -49,6 +49,12 @@ export function SmartTable({
 }): ReactElement {
   return (
     <div className="smart">
+      <dl className="totals smart-overview" aria-label="Ranking overview">
+        <div className="total"><dt>Wallets assessed</dt><dd>{report.ranked.length + report.unranked.length}</dd></div>
+        <div className="total"><dt>Qualified</dt><dd>{report.ranked.length}</dd></div>
+        <div className="total"><dt>Not ranked</dt><dd>{report.unranked.length}</dd></div>
+      </dl>
+      <p className="research-note">Ranked by realised profit in this period, with at least {minClosed} tokens with matched sells and positive realised profit. Past results do not predict future performance.</p>
       <h2>Ranked</h2>
       {report.ranked.length === 0 ? (
         <p className="muted">Nobody is ranked in this window.</p>
@@ -60,8 +66,8 @@ export function SmartTable({
               <th scope="col">Wallet</th>
               <th scope="col" className="num">Realised</th>
               <th scope="col" className="num">Return on cost</th>
-              <th scope="col" className="num">Closed tokens</th>
-              <th scope="col">Hit rate</th>
+              <th scope="col" className="num">Matched tokens</th>
+              <th scope="col">Observed hit rate</th>
               <th scope="col" className="num">Trades</th>
             </tr>
           </thead>
@@ -78,9 +84,9 @@ export function SmartTable({
                     DASH
                   ) : (
                     <>
-                      <strong>{formatPercent(w.hitRate)}</strong>{" "}
-                      <span className="muted">
-                        {w.wins} of {w.closedTokens} · supports at least {formatPercent(w.hitRateLow)}
+                      <strong className="hit-rate-value">{formatPercent(w.hitRate)}</strong>{" "}
+                      <span className="muted hit-rate-detail">
+                        {w.wins} of {w.closedTokens} · 95% Wilson lower bound {formatPercent(w.hitRateLow)}
                       </span>
                     </>
                   )}
@@ -92,6 +98,7 @@ export function SmartTable({
         </table>
       )}
 
+      {report.ranked.length === 0 ? null : <p className="muted ranking-method">A matched token has at least one sell matched to a known buy; it need not be fully sold. Hit rate counts profitable matched tokens. The Wilson bound describes sample uncertainty under a binomial model, not a guaranteed future win rate.</p>}
       {report.unranked.length === 0 ? null : (
         <>
           <h2>Not ranked</h2>
@@ -101,7 +108,7 @@ export function SmartTable({
                 <th scope="col">Wallet</th>
                 <th scope="col">Why</th>
                 <th scope="col" className="num">Realised</th>
-                <th scope="col" className="num">Closed tokens</th>
+                <th scope="col" className="num">Matched tokens</th>
                 <th scope="col" className="num">Trades</th>
               </tr>
             </thead>
@@ -140,6 +147,7 @@ export function WalletPanel({
 }): ReactElement {
   const { totals } = detail.pnl;
   const unmarked = totals.unmarkedTokens.length;
+  const open = detail.pnl.tokens.filter((t) => BigInt(t.openAmount) > 0n).length;
   return (
     <section className="wallet-panel" aria-label="Wallet detail" data-wallet={detail.wallet}>
       <h2><code className="addr">{detail.wallet}</code></h2>
@@ -149,11 +157,12 @@ export function WalletPanel({
         <p className="muted">No trades at or before this time.</p>
       ) : (
         <>
-          <dl className="totals">
+          <dl className="totals wallet-totals">
             <div className="total"><dt>Realised</dt><dd><Money raw={totals.realised} quote={quote} /></dd></div>
-            <div className="total"><dt>Unrealised</dt><dd><Money raw={totals.unrealised} quote={quote} /></dd></div>
+            <div className="total"><dt>{unmarked > 0 ? "Unrealised (partial)" : "Unrealised"}</dt><dd>{open > 0 && unmarked === open ? <span className="muted">No price</span> : <Money raw={totals.unrealised} quote={quote} />}</dd></div>
             <div className="total"><dt>Sells with no known buy</dt><dd>{`${formatUnits(totals.unmatchedProceeds, quote.decimals)} ${quote.symbol}`}</dd></div>
           </dl>
+          <p className="wallet-coverage"><strong>{countOf(detail.pnl.tokens.length, "token")}</strong><span>{countOf(open, "open token")}</span><span>{open === 0 ? "No open positions to price" : `Price coverage: ${open - unmarked} of ${open} open tokens`}</span></p>
           {unmarked === 0 ? null : (
             <p className="muted">
               {unmarked === 1 ? "1 token without a price is not in the unrealised total." : `${unmarked} tokens without a price are not in the unrealised total.`}

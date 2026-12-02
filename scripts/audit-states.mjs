@@ -154,7 +154,9 @@ const MEASURE = `(() => {
     const area = (sc ?? document.documentElement).getBoundingClientRect();
     const cs = getComputedStyle(resultHeading);
     const reach = cs.outlineStyle === "none" ? 4 : Math.max(0, parseFloat(cs.outlineWidth)) + Math.max(0, parseFloat(cs.outlineOffset));
-    return { focused: document.activeElement === resultHeading, top: Math.round(b.top), bottom: Math.round(b.bottom), viewport: innerHeight, areaTop: Math.round(area.top), areaBottom: Math.round(area.bottom), reach };
+    const range = document.createRange(); range.selectNodeContents(resultHeading);
+    const textWidth = range.getBoundingClientRect().width;
+    return { focused: document.activeElement === resultHeading, top: Math.round(b.top), bottom: Math.round(b.bottom), viewport: innerHeight, areaTop: Math.round(area.top), areaBottom: Math.round(area.bottom), reach, width: b.width, textWidth, left: b.left, right: b.right, areaLeft: area.left, areaRight: area.right };
   })();
   // The title of a detail panel (a token's or a wallet's) is set as a title: the largest text inside it is at least 16px.
   // Measured 13 Nov 2026: a wallet's address was 12px grey, smaller than the figures under it.
@@ -227,6 +229,7 @@ try {
         if (path.includes("run=1") && !path.includes("fail=1")) {
           at("a finished run focuses the result's heading and brings it on screen", m.reveal !== null && m.reveal.focused && m.reveal.top >= 0 && m.reveal.bottom <= m.reveal.viewport, m.reveal);
           at("the result heading's focus ring is not cut off by the top or bottom of its scroll area", m.reveal !== null && m.reveal.top - m.reveal.reach >= m.reveal.areaTop && m.reveal.bottom + m.reveal.reach <= m.reveal.areaBottom, m.reveal);
+          at("result focus ring fits its text without sideways clipping", m.reveal !== null && m.reveal.width >= m.reveal.textWidth - 1 && m.reveal.width <= m.reveal.textWidth + 2 && m.reveal.left - m.reveal.reach >= m.reveal.areaLeft && m.reveal.right + m.reveal.reach <= m.reveal.areaRight, m.reveal);
         }
         if (modeName === "forced-colors") {
           at("the forced-colors emulation took effect", m.forced === true, { forced: m.forced });

@@ -210,7 +210,7 @@ export function App({ api }: { api: Api }): ReactElement {
                   </div>
                   {smart.state === "ok" ? (
                     <p className="muted">
-                      <time>{formatTime(smart.data.from)}</time> → <time>{formatTime(smart.data.to)}</time> · wallets ranked by realised profit; hit rate is shown with what its sample size supports
+                      <time>{formatTime(smart.data.from)}</time> → <time>{formatTime(smart.data.to)}</time> · recorded trade window (UTC)
                     </p>
                   ) : null}
                 </div>

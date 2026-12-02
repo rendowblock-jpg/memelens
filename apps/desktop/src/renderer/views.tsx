@@ -58,7 +58,7 @@ export function RiskBadge({ risk }: { risk: RiskData }): ReactElement {
     <span className="risk-cell">
       <span className={`badge risk-${risk.level}`}>{known ? `${risk.level} ${Math.round(risk.score)}` : "unknown"}</span>
       {risk.hardFlags.length > 0 ? <span className="flag">⚑ {risk.hardFlags.join(", ")}</span> : null}
-      <span className="muted"> {formatPercent(risk.coverage, 0)} of signals known</span>
+      <span className="muted"> {formatPercent(risk.coverage, 0)} weight covered</span>
     </span>
   );
 }
@@ -77,6 +77,7 @@ export function FeedTable({
   if (feed.rows.length === 0) return <p className="muted">No tokens at or before this time.</p>;
   return (
     <table className="feed" aria-label="Token feed">
+      <caption className="feed-caption"><span className="feed-count">{countOf(feed.rows.length, "token")} shown</span><span className="muted">Newest first · Provisional risk scores</span></caption>
       <thead>
         <tr>
           <th scope="col">Token</th>
@@ -141,6 +142,7 @@ export function TokenPanel({ detail, quote, onOpenWallet }: { detail: TokenData;
       </p>
 
       <h3>Risk</h3>
+      <p className="risk-disclosure">Heuristic risk assessment · Calibration pending. Not a probability of loss or a prediction.</p>
       <div className="risk-lens">
         <RiskGauge risk={report} />
         <div className="risk-summary">
@@ -148,11 +150,12 @@ export function TokenPanel({ detail, quote, onOpenWallet }: { detail: TokenData;
             <RiskBadge risk={report} />
           </p>
           {report.level === "unknown" ? (
-            <p className="muted">Not enough of the signals are known to give a level. The score below covers only what is known.</p>
+            <p className="muted">Insufficient weighted coverage for a risk level. Missing signals are not evidence of safety.</p>
           ) : null}
         </div>
       </div>
       <RiskBar signals={report.signals} />
+      <p className="risk-evidence muted">{report.signals.filter((signal) => signal.known).length} of {report.signals.length} signals measured · {formatPercent(report.coverage, 0)} of total signal weight covered.</p>
       <table className="signals" aria-label="Risk signals">
         <thead>
           <tr>
